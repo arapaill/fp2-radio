@@ -17,10 +17,45 @@ First words, 2026-12-31:
 
 About 2.5 bit/s, up to 60 characters per message.
 
-## Use
+## 1. Kernel
 
-Needs two phones with root SSH, Python 3, `iw`, NTP time, and a kernel with `CONFIG_NL80211_TESTMODE=y`.
-Adapt `net.sh` to your system.
+No patch needed. The mainline driver has the code, distributions leave it off. One option turns it on:
+
+    CONFIG_NL80211_TESTMODE=y
+
+On postmarketOS, after `pmbootstrap init` for `fairphone-fp2`:
+
+    cd "$(pmbootstrap config aports)/device/testing/linux-postmarketos-qcom-msm8974"
+    sed -i 's/# CONFIG_NL80211_TESTMODE is not set/CONFIG_NL80211_TESTMODE=y/' config-*.armv7
+    pmbootstrap checksum linux-postmarketos-qcom-msm8974
+    pmbootstrap build --force linux-postmarketos-qcom-msm8974
+    pmbootstrap install
+
+Then flash as usual. The phone needs `python3` and `iw`.
+
+## 2. SDR
+
+As root on the phone:
+
+    ./ptt.py version              # prints numbers: the kernel is right
+    ./spectrum.py                 # live spectrum of the current Wi-Fi channel
+    ./spectrum.py 2437            # another channel
+    ./ptt.py many out.iq 1000     # raw samples
+
+`out.iq` is a row of 1024-sample captures, 16-bit I and Q, little endian. In numpy:
+
+    x = numpy.fromfile("out.iq", "<i2").reshape(-1, 1024, 2)
+
+| Channel | Sample rate | One capture |
+|---|---|---|
+| 20 MHz wide (2.4 GHz) | 60 MHz | 17 µs |
+| 80 MHz wide (5 GHz) | 240 MHz | 4.3 µs |
+
+Captures are snapshots, not a continuous stream. Only Wi-Fi channels can be tuned.
+
+## 3. Talk
+
+Needs two phones with root SSH and NTP time. Adapt `net.sh` to your system.
 
     FP2=root@phone1 ./radio.py listen
     FP2=root@phone2 ./radio.py say "hello. can you hear me?"
@@ -29,16 +64,18 @@ Adapt `net.sh` to your system.
 
 ## Status
 
-- Tested on two Fairphone 2, linux-next 20261221 plus local patches, Buildroot. Not yet on postmarketOS.
-- `say.sh` and `net.sh` are simplified from the tested scripts and not yet run on a phone.
+- Works on two Fairphone 2 with linux-next 20261221, Buildroot and unrelated local fixes.
+- postmarketOS: same driver code in its 6.16.12 kernel. Recipe not yet run on a phone.
+- The scripts here are cleaned up from the ones used on the phones. This version is not yet run on a phone.
 - The sender drops off its Wi-Fi network while it talks.
-- Receiving is passive. `ptt.py` refuses every other factory command: some transmit or erase calibration.
+- `ptt.py` refuses every other factory command: some transmit or erase calibration.
 
 ## Files
 
 | File | Runs on | Role |
 |---|---|---|
 | `ptt.py` | phone | raw I/Q capture |
+| `spectrum.py` | phone | live spectrum |
 | `pieces.py` | phone | text to patterns and back |
 | `chat.py` | phone | decoder, send, listen |
 | `say.sh`, `net.sh` | phone | switch between Wi-Fi and radio |
