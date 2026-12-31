@@ -65,7 +65,7 @@ Needs two phones with root SSH and NTP time. Adapt `net.sh` to your system.
 ## Status
 
 - Works on two Fairphone 2 with linux-next 20261221, Buildroot and unrelated local fixes.
-- postmarketOS: same driver code in its 6.16.12 kernel. Recipe not yet run on a phone.
+- postmarketOS: its 6.16.12 kernel has the same driver code and builds with the option. Not yet run on a phone.
 - The scripts here are cleaned up from the ones used on the phones. This version is not yet run on a phone.
 - The sender drops off its Wi-Fi network while it talks.
 - `ptt.py` refuses every other factory command: some transmit or erase calibration.
@@ -80,6 +80,20 @@ Needs two phones with root SSH and NTP time. Adapt `net.sh` to your system.
 | `chat.py` | phone | decoder, send, listen |
 | `say.sh`, `net.sh` | phone | switch between Wi-Fi and radio |
 | `radio.py` | PC | `say` and `listen` over SSH |
+
+## Related work
+
+Wi-Fi chips as raw radios are not new. We found no earlier example on Qualcomm phone chips.
+
+| Project | Chip | Raw receive | How |
+|---|---|---|---|
+| this one | Qualcomm WCN3680 | snapshots | stock firmware, mainline driver |
+| [Pair-Fi](https://github.com/seemoo-lab/pair-fi) | Broadcom, Pixel 7 | yes, phone to phone | patched firmware |
+| [Nexmon SDR](https://github.com/seemoo-lab/mobisys2018_nexmon_software_defined_radio) | Broadcom, Nexus 5 | no, transmit | patched firmware |
+| [ESP-SDR](https://espargos.net/espsdr/) | ESP32 | yes | own firmware |
+| [esp8266-iq](https://github.com/jeffersonpimenta/esp8266-iq) | ESP8266 | bursts | own firmware |
+| [waybeam-sdr](https://github.com/snokvist/waybeam-sdr) | Realtek, MediaTek | continuous | USB and PCIe cards |
+| [BirriaSDR](https://github.com/luigifcruz/BirriaSDR) | MediaTek | yes | USB dongle |
 
 ## License
 
