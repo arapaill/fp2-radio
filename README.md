@@ -18,6 +18,40 @@ First words, 2026-12-31:
 
 About 2.5 bit/s, up to 60 characters per message.
 
+```mermaid
+%%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 30, "wrappingWidth": 340}}}%%
+flowchart LR
+    subgraph TX["TX: phone A"]
+        direction TB
+        t1["text, up to 60 characters"] --> t2["blocks of 5 letters<br/>+ header: length, check"]
+        t2 --> t3["14 pieces per block<br/>1 piece = one 9-bit pattern"]
+        t3 --> t4["1 packet = 1 piece repeated<br/>blocks take shuffled 2 s turns"]
+        t4 -->|UDP broadcast| t5["mac80211 + wcn36xx<br/>open ad-hoc network"]
+        t5 --> t6["802.11b modem, 1 Mbit/s<br/>scrambler, DBPSK, Barker"]
+        t6 --> t7["radio + antenna"]
+    end
+    subgraph RX["RX: phone B"]
+        direction TB
+        r1["antenna + radio<br/>tuned by a scan loop"] --> r2["ADC, 60 MHz I/Q<br/>1024 samples = 17 µs"]
+        r2 -->|GRAB_RAM| r3["wcn36xx test mode<br/>nl80211"]
+        r3 -->|30 per second| r4["software modem<br/>Barker, DBPSK, descrambler"]
+        r4 --> r5["any 9 bits = 1 piece"]
+        r5 --> r6["votes per block"]
+        r6 --> r7["checks, then text"]
+    end
+    TX ==>|"2412 MHz"| RX
+    classDef py fill:#dbeafe,stroke:#2563eb,color:#111
+    classDef kern fill:#fef3c7,stroke:#d97706,color:#111
+    classDef chip fill:#dcfce7,stroke:#16a34a,color:#111
+    class t1,t2,t3,t4,r4,r5,r6,r7 py
+    class t5,r3 kern
+    class t6,t7,r1,r2 chip
+    style TX fill:none,stroke:#888
+    style RX fill:none,stroke:#888
+```
+
+Blue: Python. Yellow: kernel. Green: Wi-Fi chip, stock firmware. A phone sends or listens, not both at once.
+
 ## 1. Kernel
 
 No patch needed. The mainline driver has the code, distributions leave it off. One option turns it on:
