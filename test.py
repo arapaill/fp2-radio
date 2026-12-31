@@ -23,14 +23,16 @@ def snapshot(piece, amp=200, noise=30):
 
 
 random.seed(1)
-text, got = "hello bench. can you hear me?", ""
-for block in chat.blocks(text):
-    votes = {}
-    for n in range(140):
-        p = chat.piece(snapshot(pieces.pieces(block)[n % 14]))
-        votes[p] = votes.get(p, 0) + 1
-    votes.pop(None, None)
-    got += chat.word(votes) or "#####"
-assert got[5:].rstrip() == text and got[2:5] == chat.tag(got[5:]), got
+text, heard = "hello bench. can you hear me? i am the other phone", []
+data = [pieces.pieces(b) for b in chat.blocks(text)]
+for n in range(10 * 10 * len(data)):  # 10 usable snapshots per second, 4 s of silence every 22 s
+    t = n / 10
+    if (t + 9) % 22 > 4:
+        block = data[chat.on_air(120, 120 + t, len(data))]
+        n = random.choice(block) if random.random() > .02 else random.randrange(56)  # some are misheard
+        heard.append((120 + t, chat.piece(snapshot(n))))
+fits = [(t0, n) for t0 in (0, 60, 120, 180) for n in range(1, 13) if chat.decode(heard, t0, n)]
+assert fits == [(120, len(data) - 1)]
+assert chat.decode(heard, *fits[0]) == (text, True)
 assert not any(chat.piece(snapshot(0, amp=0, noise=90)) for _ in range(200))
 print("ok")

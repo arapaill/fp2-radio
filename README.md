@@ -13,7 +13,8 @@ First words, 2026-12-31:
   passes it through. 1024 samples at 60 MHz: 17 µs, about 30 times per second. Decoding is done in Python, on the phone.
 - **Send:** ordinary 1 Mbit/s broadcast packets with chosen contents, on an open ad-hoc network, channel 1.
 - **Protocol:** a snapshot shows 9 bits at a random place in a packet. Each packet repeats one 9-bit pattern, so any
-  9 bits are enough. 56 patterns = 14 positions x 4 values = 5 letters and a check. Blocks last 10 s.
+  9 bits are enough. 56 patterns = 14 positions x 4 values = 5 letters and a check. The signal drops out for 2 to 4 s
+  now and then, so each block gets five turns of 2 s.
 
 About 2.5 bit/s, up to 60 characters per message.
 
@@ -66,7 +67,7 @@ Needs two phones with root SSH and NTP time. Adapt `net.sh` to your system.
 
 - Works on two Fairphone 2 with linux-next 20261221, Buildroot and unrelated local fixes.
 - postmarketOS: its 6.16.12 kernel has the same driver code and builds with the option. Not yet run on a phone.
-- The scripts here are cleaned up from the ones used on the phones. This version is not yet run on a phone.
+- Last test: 4 of 4 messages of 11 blocks intact, two each way. `net.sh` was our own version, the one here is untested.
 - The sender drops off its Wi-Fi network while it talks.
 - `ptt.py` refuses every other factory command: some transmit or erase calibration.
 

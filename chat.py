@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
-"""Runs on the phone. Text as 5-letter blocks in 10 s slots, starting on a whole minute (NTP).
+"""Runs on the phone. Text as 5-letter blocks, starting on a whole minute (NTP).
 
-Block 0 = "!", number of blocks, 3-letter check of the text.
+Block 0 = "!", number of blocks, 3-letter check of the text. Blocks take turns of 2 s, five rounds:
+the signal drops out for 2 to 4 s about every 22 s, and a gap must not cost a whole block.
 chat.py send START TEXT   transmit; say.sh sets up the radio
 chat.py listen SECONDS    print the first message heard
 """
-import multiprocessing as mp, queue, socket, struct, subprocess, sys, time
+import functools, heapq, multiprocessing as mp, queue, random, socket, struct, subprocess, sys, time
 
 import pieces as C
 import ptt
 
-SLOT, MAX = 10, 60
-
-
+TURN, ROUNDS, MAX = 2, 5, 60
 BARKER = (1, -1, 1, 1, -1, 1, 1, 1, -1, -1, -1)
 # Sample index where each chip starts at 60 MHz; sign changes only, so a symbol costs 7 look-ups.
 EDGE = [-(-60 * n // 11) for n in range(12)]
@@ -31,6 +30,18 @@ def blocks(t):
     t = t.ljust(-(-len(t) // 5) * 5)
     b = [t[k:k + 5] for k in range(0, len(t), 5)]
     return ["!" + C.ABC[len(b)] + tag(t)] + b
+
+
+@functools.lru_cache(500)
+def order(minute, turn_round, count):
+    """Shuffled, or regular gaps keep hitting the same block. By minute, or a wrong start can fit."""
+    return random.Random(minute * 10 + turn_round).sample(range(count), count)
+
+
+def on_air(t0, t, count):
+    """Which of count blocks is sent at time t."""
+    turn = int((t - t0) // TURN)
+    return order(int(t0 // 60), turn // count, count)[turn % count]
 
 
 def piece(raw):
@@ -73,12 +84,41 @@ def piece(raw):
     return ids.pop() if len(ids) == 1 else None
 
 
-def word(votes):
-    best = [max(range(4), key=lambda x: votes.get(4 * p + x, 0)) for p in range(C.POS)]
-    if not all(votes.get(4 * p + x, 0) for p, x in enumerate(best)):
+def words(votes):
+    """[(cost, text)], best first: every text that fits. Cost: votes it ignores, as 2 % of the pieces are misheard."""
+    options = [(0, ())]
+    for p in range(C.POS):
+        seen = [votes.get(4 * p + x, 0) for x in range(4)]
+        options = [(cost + max(seen) - s, v + (x,)) for cost, v in options for x, s in enumerate(seen)
+                   if cost + max(seen) - s <= 2]
+        if len(options) > 1000:  # too little heard
+            return []
+    fits = ((cost, *C.text(v)) for cost, v in options)
+    return sorted((cost, w) for cost, w, ok in fits if ok)
+
+
+def decode(heard, t0, n):
+    """(text, intact) if a message of n blocks started at t0, else None. heard = [(time, piece)]."""
+    votes = [{} for _ in range(n + 1)]
+    for t, p in heard:
+        if 0 <= t - t0 < TURN * ROUNDS * (n + 1) and (t - t0) % TURN > .15:  # the queue still holds the previous block
+            v = votes[on_air(t0, t, n + 1)]
+            v[p] = v.get(p, 0) + 1
+    head = words(votes[0])
+    tags = {w[2:] for _, w in head if w[:2] == "!" + C.ABC[n]}
+    if not tags:
         return None
-    w, ok = C.text(best)
-    return w if ok else None
+    body = [words(v) for v in votes[1:]]
+    best = [(0, "")]
+    for options in body:
+        best = heapq.nsmallest(60, ((a + b, x + y) for a, x in best for b, y in options[:50]))
+    for _, x in best:  # a wrong text passes the tag once in 32768
+        if tag(x) in tags:
+            return x.rstrip(), True
+    sure = [w[0][1] if w and (len(w) == 1 or w[0][0] < w[1][0]) else "" for w in [head] + body]
+    if sure[0][:2] != "!" + C.ABC[n] or sum(map(bool, sure)) * 2 < len(sure):
+        return None  # a wrong start gives a header by luck, not the rest
+    return "".join(x or "#####" for x in sure[1:]).rstrip(), False
 
 
 def worker(q, out):
@@ -112,39 +152,26 @@ def listen(seconds):
             [(capture, (q, count)), (scan, ())] + [(worker, (q, out))] * 3]
     for j in jobs:
         j.start()
-    limit, heard, start, n, head = time.time() + seconds, [], None, 0, ""
-
-    def votes(t0, k):
-        v = {}
-        for t, p in heard:
-            if t0 + SLOT * k + .3 <= t < t0 + SLOT * (k + 1) - .1:
-                v[p] = v.get(p, 0) + 1
-        return v
-
-    done = 0
-    while time.time() < limit or start:
+    limit, heard, tried = time.time() + seconds, [], set()
+    while time.time() < limit:
         time.sleep(.5)
         while not out.empty():
             heard.append(out.get())
         if not jobs[0].is_alive():
             sys.exit("capture stopped")
-        now = time.time() - 1.5
-        if not start:
-            t0 = now // 60 * 60
-            if now - t0 >= SLOT and t0 != done:
-                done = t0
-                v = votes(t0, 0)
-                head = word(v) or ""
-                print("minute %d: %d snapshots so far, %d pieces heard, header %r" % (t0, count.value, sum(v.values()), head), file=sys.stderr, flush=True)
-                if head[:1] == "!" and 1 <= C.ABC.index(head[1]) <= MAX // 5:
-                    start, n = t0, C.ABC.index(head[1])
-        elif now >= start + SLOT * (n + 1):
-            v = [votes(start, k) for k in range(1, n + 1)]
-            t = "".join(word(x) or "#####" for x in v)
-            print("votes per block %s" % [sum(x.values()) for x in v], file=sys.stderr, flush=True)
-            good = "#" not in t and tag(t) == head[2:]
-            print(("MESSAGE " if good else "DAMAGED ") + t.rstrip(), flush=True)
-            return
+        now = time.time() - 1.5  # decoders may lag
+        heard = [x for x in heard if x[0] > now - 240]
+        for t0 in range(int(now) // 60 * 60 - 120, int(now) + 1, 60):
+            for n in range(1, MAX // 5 + 1):
+                if (t0, n) in tried or now < t0 + TURN * ROUNDS * (n + 1):
+                    continue
+                tried.add((t0, n))
+                got = decode(heard, t0, n)
+                if got:
+                    print("%d snapshots, %d pieces" % (count.value, len(heard)), file=sys.stderr)
+                    print(("MESSAGE " if got[1] else "DAMAGED ") + got[0], flush=True)
+                    return
+    print("%d snapshots, %d pieces" % (count.value, len(heard)), file=sys.stderr)
     print("NOTHING", flush=True)
 
 
@@ -157,8 +184,8 @@ def send(start, t):
     late = time.time() - start
     time.sleep(max(0, -late))
     n = bad = 0
-    while time.time() < start + SLOT * len(data):
-        k = int((time.time() - start) // SLOT)
+    while time.time() < start + TURN * ROUNDS * len(data):
+        k = on_air(start, min(time.time(), start + TURN * ROUNDS * len(data) - .001), len(data))
         try:
             s.sendto(data[k][n % C.POS], ("10.99.0.255", 9999))
         except OSError:
