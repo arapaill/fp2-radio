@@ -9,14 +9,9 @@ First words, 2026-12-31:
 
 ## How it works
 
-- **Receive:** a factory test command (`GRAB_RAM`) returns raw I/Q from the Wi-Fi chip. The mainline `wcn36xx` driver
-  passes it through. 1024 samples at 60 MHz: 17 µs, about 30 times per second. Decoding is done in Python, on the phone.
-- **Send:** ordinary 1 Mbit/s broadcast packets with chosen contents, on an open ad-hoc network, channel 1.
-- **Protocol:** a snapshot shows 9 bits at a random place in a packet. Each packet repeats one 9-bit pattern, so any
-  9 bits are enough. 56 patterns = 14 positions x 4 values = 5 letters and a check. The signal drops out for 2 to 4 s
-  now and then, so each block gets five turns of 2 s.
-
-About 2.5 bit/s, up to 60 characters per message.
+- **Receive:** a factory test command returns raw I/Q from the Wi-Fi chip, 17 µs at a time.
+- **Send:** 1 Mbit/s broadcast packets, each repeating one 9-bit pattern. Any 9 bits are enough to read it.
+- **Speed:** 2.5 bit/s, up to 60 characters per message.
 
 ```mermaid
 %%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 30, "wrappingWidth": 340}}}%%
@@ -50,7 +45,7 @@ flowchart LR
     style RX fill:none,stroke:#888
 ```
 
-Blue: Python. Yellow: kernel. Green: Wi-Fi chip, stock firmware. A phone sends or listens, not both at once.
+Blue: Python. Yellow: kernel. Green: Wi-Fi chip, stock firmware.
 
 ## 1. Kernel
 
@@ -99,11 +94,10 @@ Needs two phones with root SSH and NTP time. Adapt `net.sh` to your system.
 
 ## Status
 
-- Works on two Fairphone 2 with linux-next 20261221, Buildroot and unrelated local fixes.
-- postmarketOS: its 6.16.12 kernel has the same driver code and builds with the option. Not yet run on a phone.
-- Last test: 4 of 4 messages of 11 blocks intact, two each way. `net.sh` was our own version, the one here is untested.
-- The sender drops off its Wi-Fi network while it talks.
-- `ptt.py` refuses every other factory command: some transmit or erase calibration.
+- Tested on two Fairphone 2 with linux-next 20261221. Not yet on postmarketOS, where the kernel builds.
+- `net.sh` is an untested example.
+- The sender leaves its Wi-Fi network while it talks.
+- `ptt.py` blocks all other factory commands: some transmit or erase calibration.
 
 ## Files
 
@@ -117,8 +111,6 @@ Needs two phones with root SSH and NTP time. Adapt `net.sh` to your system.
 | `radio.py` | PC | `say` and `listen` over SSH |
 
 ## Related work
-
-Wi-Fi chips as raw radios are not new. We found no earlier example on Qualcomm phone chips.
 
 | Project | Chip | Raw receive | How |
 |---|---|---|---|
